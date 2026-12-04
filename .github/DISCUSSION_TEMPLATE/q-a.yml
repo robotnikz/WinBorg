@@ -1,0 +1,52 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for asking! Please search existing discussions and the [Troubleshooting (FAQ)](https://github.com/robotnikz/WinBorg#%EF%B8%8F-troubleshooting-faq) first.
+
+        Found a bug? Please [open an issue](https://github.com/robotnikz/WinBorg/issues/new/choose) instead.
+
+        Do not post passwords, private keys or passphrases. Mask hostnames if you like.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to do, and what happens instead?
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: WinBorg version
+      description: Shown in the app. Leave empty if you haven't installed it yet.
+      placeholder: "e.g. 1.19.0"
+    validations:
+      required: false
+
+  - type: input
+    id: environment
+    attributes:
+      label: Windows, WSL distro and Borg version
+      description: For example from `wsl -l -v` and `borg --version` (inside WSL).
+      placeholder: "e.g. Windows 11, Ubuntu-24.04, borg 1.2.8"
+    validations:
+      required: false
+
+  - type: input
+    id: target
+    attributes:
+      label: Backup target
+      placeholder: "e.g. Hetzner Storage Box, BorgBase, rsync.net, own Linux server"
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / error output
+      description: The output shown in the app, if any.
+      render: shell
+    validations:
+      required: false

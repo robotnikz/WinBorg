@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/robotnikz/WinBorg/discussions/new?category=q-a
+    about: Setup help and "how do I ...?" questions go to Discussions (Q&A).

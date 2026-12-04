@@ -193,6 +193,8 @@ This means:
 - **SSH permission denied (publickey)**: go to **Connections** → **Deploy Key**; verify host/user/port (Hetzner StorageBox often uses port 23).
 - **Mounts fail**: FUSE preflight runs; if `/dev/fuse` is missing, update WSL and reboot/shutdown; see [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+Still stuck? Ask in [Discussions (Q&A)](https://github.com/robotnikz/WinBorg/discussions/categories/q-a). Found a bug? [Open an issue](https://github.com/robotnikz/WinBorg/issues/new/choose).
+
 ---
 
 ## 🆚 Comparison (short & honest)
