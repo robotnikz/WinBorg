@@ -2423,9 +2423,25 @@ else:
     }
 });
 
+// ssh's -p option, only when a port is given (otherwise ssh's default or ~/.ssh/config applies).
+function sshPortArgs(port) {
+    const p = String(port || '').trim();
+    return p ? ['-p', p] : [];
+}
+
+// Last meaningful line of ssh's stderr, for error messages (without host-key notices).
+function sshErrorDetail(stderr) {
+    const lines = String(stderr || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !/^warning: permanently added/i.test(l) && !/^debug\d?:/i.test(l));
+    const last = (lines[lines.length - 1] || '').replace(/^ssh:\s*/i, '').slice(0, 300);
+    if (!last) return '';
+    return `SSH: ${/[.!?]$/.test(last) ? last : last + '.'}`;
+}
+
 // TEST SSH CONNECTION (Key Based)
 ipcMain.handle('ssh-test-connection', async (event, { target, port }) => {
-    const finalPort = port || '22';
     // 'ls -d .' is widely supported and proves we have a shell and filesystem access.
     const remoteCmd = "ls -d .";
     
@@ -2436,7 +2452,8 @@ ipcMain.handle('ssh-test-connection', async (event, { target, port }) => {
         ...wslBaseArgs,
         '--',
         'ssh',
-        '-p', finalPort,
+        // Only pass -p when the URL has a port, so a Port in ~/.ssh/config still applies.
+        ...sshPortArgs(port),
         '-o', 'BatchMode=yes',
         '-o', 'StrictHostKeyChecking=no',
         '-o', 'UserKnownHostsFile=/dev/null',
@@ -2451,18 +2468,20 @@ ipcMain.handle('ssh-test-connection', async (event, { target, port }) => {
     const res = await spawnCapture('wsl', spawnArgs, { timeoutMs: 20000, stdin: '' });
     if (!res.error && res.code === 0) return { success: true };
 
-    // [Fallback: Forced-command / restricted shell detection (e.g. borgserver)]
-    // SSH exit code 255 = SSH transport failure. Any other code means SSH connected
-    // but the remote command was rejected/replaced by a forced command.
+    // SSH exit code 255 = SSH transport/authentication failure. Any other code means
+    // SSH connected and authenticated, only the remote command failed or was replaced.
     const combined = ((res.stdout || '') + '\n' + (res.stderr || '')).toLowerCase();
     if (res.code !== null && res.code !== 255) {
-        // Non-255 exit = SSH connected & authenticated, remote command just failed.
-        // Check for borg markers in output OR accept any non-255 code from a
-        // non-standard port (common borgserver setup) as a restricted shell.
+        // Forced borg serve (e.g. borgserver): borg is confirmed by the server itself.
         if (combined.includes('borg') || combined.includes('repository') || combined.includes('pty allocation request failed')) {
             console.log('[SSH-Test] Detected forced borg serve (restricted shell). Connection OK.');
             return { success: true, restrictedShell: true };
         }
+        // Servers that allow interactive logins and borg but refuse other commands
+        // passed to ssh ("You are not permitted to execute this command.", #303).
+        // Authentication worked, so the connection is fine; the borg check runs next.
+        console.log(`[SSH-Test] Authenticated, remote command refused (exit ${res.code}). Connection OK.`);
+        return { success: true };
     }
 
     // If the connection timed out, check if we got any output indicating SSH
@@ -2475,12 +2494,18 @@ ipcMain.handle('ssh-test-connection', async (event, { target, port }) => {
     }
 
     console.log('[SSH-Test] Failed:', (res.stdout || '').slice(0, 1000), (res.stderr || '').slice(0, 1000));
-    return { success: false, error: res.timedOut ? 'Connection test timed out.' : 'Connection failed. Please ensure SSH Keys are deployed and host is reachable.' };
+    if (res.timedOut) return { success: false, error: 'Connection test timed out.' };
+    const detail = sshErrorDetail(res.stderr);
+    return {
+        success: false,
+        error: detail
+            ? `${detail} Please ensure SSH keys are deployed and the host is reachable.`
+            : 'Connection failed. Please ensure SSH Keys are deployed and host is reachable.'
+    };
 });
 
 // CHECK IF BORG INSTALLED ON REMOTE
 ipcMain.handle('ssh-check-borg', async (event, { target, port }) => {
-    const finalPort = port || '22';
     const targetDistro = await getPreferredWslDistro();
     const wslBaseArgs = targetDistro ? ['-d', targetDistro] : [];
 
@@ -2491,7 +2516,7 @@ ipcMain.handle('ssh-check-borg', async (event, { target, port }) => {
                 ...wslBaseArgs,
                 '--',
                 'ssh',
-                '-p', finalPort,
+                ...sshPortArgs(port),
                 '-o', 'BatchMode=yes',
                 '-o', 'StrictHostKeyChecking=no',
                 '-o', 'UserKnownHostsFile=/dev/null',
