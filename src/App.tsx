@@ -708,7 +708,8 @@ const App: React.FC = () => {
       title: string, 
       args: string[], 
       onSuccess?: (output: string) => void,
-      overrides?: { repoId?: string, disableHostCheck?: boolean, remotePath?: string }
+      overrides?: { repoId?: string, disableHostCheck?: boolean, remotePath?: string },
+      onFailure?: (output: string) => void
   ) => {
     setTerminalTitle(title);
     setTerminalLogs([]);
@@ -726,6 +727,7 @@ const App: React.FC = () => {
     } else {
         setTerminalLogs(prev => [...prev, "Command failed. Please check the error above."]);
         setIsTerminalOpen(true);
+        if (onFailure) onFailure(fullOutput);
     }
   };
 
@@ -927,7 +929,21 @@ const App: React.FC = () => {
                 setRepos(prev => prev.map(r => r.id === repo.id ? { ...r, status: 'error' } : r));
             }
         },
-        { repoId: repo.id, disableHostCheck: repo.trustHost, remotePath: repo.remotePath } // Secure Injection
+        { repoId: repo.id, disableHostCheck: repo.trustHost, remotePath: repo.remotePath }, // Secure Injection
+        (rawOutput) => {
+            // Without this the card stays in 'connecting' and its Connect button spins forever.
+            addActivity('Connection Failed', `Could not connect to ${repo.name}`, 'error');
+            toast.error(`Failed to connect to ${repo.name}`);
+            setRepos(prev => prev.map(r => r.id === repo.id ? { ...r, status: 'error' } : r));
+
+            // Typical after adding a new path with "Connect Existing" instead of "Initialize New".
+            if (/is not a valid repository|Repository .* does not exist/i.test(rawOutput)) {
+                setTerminalLogs(prev => [
+                    ...prev,
+                    'Hint: there is no borg repository at this path yet. To create one, remove this repository from WinBorg and add it again with "Initialize New".'
+                ]);
+            }
+        }
     );
   };
 

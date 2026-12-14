@@ -7,6 +7,17 @@ vi.mock('./components/ToastContainer', () => ({ ToastContainer: () => <div data-
 vi.mock('./components/UpdateModal', () => ({ default: () => null }));
 vi.mock('./components/OnboardingModal', () => ({ default: () => null }));
 vi.mock('./components/FuseSetupModal', () => ({ default: () => null }));
+// jsdom has no scrollIntoView; a stub that lists the terminal lines is enough to check what the user sees.
+vi.mock('./components/TerminalModal', () => ({
+  default: ({ isOpen, logs }: any) =>
+    isOpen ? (
+      <ul data-testid="terminal">
+        {(logs || []).map((l: string, i: number) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ul>
+    ) : null,
+}));
 
 // Keep other views out of the way; this test exercises the real RepositoriesView + App handlers.
 vi.mock('./views/DashboardView', () => ({ default: () => <div data-testid="view-dashboard" /> }));
@@ -169,6 +180,79 @@ describe('App add repo + connect flow (integration)', () => {
 
       return true;
     });
+  });
+
+  // Fills the Add Repository dialog ("Connect Existing") up to the Connect click.
+  const fillAddRepoDialog = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Repos' }));
+    fireEvent.click(await screen.findByText('Add Repository'));
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. Work Backups'), {
+      target: { value: 'My Repo' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('ssh://user@example.com:22'), {
+      target: { value: 'ssh://user@example.com:22' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. /home/user/backups/repo1'), {
+      target: { value: '/./repo' },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Test SSH & Remote Connection/i }));
+    await screen.findByText(/Connection successful/i);
+
+    const selects = screen.getAllByRole('combobox');
+    const encryptionSelect = selects.find((el) => (el as HTMLSelectElement).value === 'repokey') ?? selects[0];
+    fireEvent.change(encryptionSelect, { target: { value: 'none' } });
+  };
+
+  it.each([
+    {
+      name: 'path holds no repository',
+      output: '/./repo is not a valid repository. Check repo config.\n',
+      hint: true,
+    },
+    {
+      name: 'other borg error',
+      output: 'Connection closed by remote host. Is borg working on the server?\n',
+      hint: false,
+    },
+  ])('a failed connect ends the spinner and re-enables Connect ($name)', async ({ output, hint }) => {
+    const { toast } = await import('./utils/eventBus');
+    mockBorg.runCommand.mockImplementation(async (args: string[], onLog: (l: string) => void) => {
+      if (args[0] === 'list') {
+        onLog(output);
+        return false;
+      }
+      return true;
+    });
+
+    render(<App />);
+    await fillAddRepoDialog();
+    fireEvent.click(screen.getByRole('button', { name: /^Connect$/i }));
+
+    await waitFor(() => {
+      expect(mockBorg.runCommand).toHaveBeenCalledWith(
+        ['list', '--json', 'ssh://user@example.com:22/./repo'],
+        expect.any(Function),
+        expect.objectContaining({ repoId: expect.any(String) })
+      );
+    });
+
+    // The card leaves 'connecting': status badge reads Offline and Connect can be clicked again.
+    await waitFor(() => {
+      expect(screen.getByText('My Repo')).toBeInTheDocument();
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+    });
+    expect(toast.error).toHaveBeenCalledWith('Failed to connect to My Repo');
+
+    await screen.findByText('Command failed. Please check the error above.');
+    const hintText = /there is no borg repository at this path yet/i;
+    if (hint) {
+      expect(screen.getByText(hintText)).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText(hintText)).not.toBeInTheDocument();
+    }
   });
 
   it('adds a repo, connects, and populates archive list', async () => {
