@@ -19,8 +19,7 @@ This repository is public. Please avoid committing or posting sensitive informat
 
 ### Prereqs
 - Node.js
-  - For day-to-day development + tests, use the Node version from the **test** job in `.github/workflows/cicd.yml` (currently Node 20).
-  - For release automation, note the **release** job uses a newer Node version (currently Node 22) due to `semantic-release` requirements.
+  - Use the Node version from `.github/workflows/cicd.yml` (currently Node 22 for tests, packaging and releases).
 - Git
 
 ### Install
