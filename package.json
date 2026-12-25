@@ -71,8 +71,8 @@
     }
   },
   "dependencies": {
-    "electron-updater": "^6.8.9",
-    "nodemailer": "^10.0.15"
+    "electron-updater": "^6.8.11",
+    "nodemailer": "^10.6.11"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
